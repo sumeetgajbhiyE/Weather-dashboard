@@ -23,3 +23,15 @@ export function tempColor(t) {
   if (t <= 30) return "#fb923c"; // warm   – orange
   return "#ef4444";              // hot    – red
 }
+
+/**
+ * Converts lat/lon to camera orbit angles (theta, phi) so the globe
+ * rotates to show that location facing the camera.
+ */
+export function cityToCameraAngles(lat, lon) {
+  const thetaGeo = (lon + 180) * (Math.PI / 180);
+  return {
+    theta: Math.atan2(-Math.cos(thetaGeo), Math.sin(thetaGeo)),
+    phi: lat * (Math.PI / 180),
+  };
+}

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { CITIES } from "./constants/cities";
+import { cityToCameraAngles } from "./utils/geoUtils";
 import Globe      from "./components/Globe/Globe";
 import Controls   from "./components/Controls/Controls";
-import WeatherCard from "./components/WeatherCard/WeatherCard";
+import SearchBar  from "./components/SearchBar/SearchBar";
+import InfoWindow from "./components/InfoWindow/InfoWindow";
 import Legend     from "./components/Legend/Legend";
 import Hint       from "./components/Hint/Hint";
 
@@ -12,29 +13,44 @@ export default function App() {
    * read synchronously inside the animation loop without stale closures.
    */
   const stateRef = useRef({
-    theta:      0,
-    phi:        Math.PI / 6,
-    radius:     3.2,
-    isDragging: false,
-    prev:       null,
-    globeGroup: null,
-    autoRotate: true,
+    theta:       0,
+    phi:         Math.PI / 6,
+    radius:      3.2,
+    isDragging:  false,
+    prev:        null,
+    globeGroup:  null,
+    autoRotate:  true,
+    // Targeting state for smooth globe rotation
+    isTargeting: false,
+    targetTheta: 0,
+    targetPhi:   0,
   });
 
-  const [selected,    setSelected]    = useState(CITIES[0]);
   const [unit,        setUnit]        = useState("C");
   const [autoRotate,  setAutoRotate]  = useState(true);
+  const [infoCity,    setInfoCity]    = useState(null);
 
   /** Keep stateRef.autoRotate in sync with React state. */
   useEffect(() => {
     stateRef.current.autoRotate = autoRotate;
   }, [autoRotate]);
 
-  /** Called by Globe when a pin is clicked. */
-  const handleCityClick = idx => setSelected(CITIES[idx]);
+  /**
+   * Called by SearchBar when a city is selected.
+   * Rotates the globe to face the city and opens the InfoWindow.
+   */
+  const handleCitySearch = (city) => {
+    const { theta, phi } = cityToCameraAngles(city.lat, city.lon);
+    stateRef.current.targetTheta = theta;
+    stateRef.current.targetPhi   = phi;
+    stateRef.current.isTargeting = true;
+    stateRef.current.autoRotate  = false;
+    setAutoRotate(false);
+    setInfoCity(city);
+  };
 
-  /** Called by Controls when the drag starts (Globe sets autoRotate=false internally). */
-  const handleAutoRotateChange = val => {
+  /** Called by Controls when the toggle is pressed. */
+  const handleAutoRotateChange = (val) => {
     setAutoRotate(val);
     stateRef.current.autoRotate = val;
   };
@@ -52,8 +68,11 @@ export default function App() {
       {/* ── Three.js canvas ───────────────────────────────── */}
       <Globe
         stateRef={stateRef}
-        onCityClick={handleCityClick}
+        onCityClick={() => {}}
       />
+
+      {/* ── Search bar ─────────────────────────────────────── */}
+      <SearchBar onSelectCity={handleCitySearch} />
 
       {/* ── Title ─────────────────────────────────────────── */}
       <div style={{ position: "absolute", top: 14, left: 16 }}>
@@ -61,7 +80,7 @@ export default function App() {
           🌍 Live Weather Globe
         </div>
         <div style={{ fontSize: 10, color: "rgba(255,255,255,0.35)", marginTop: 2 }}>
-          Click any city pin to explore
+          Search any city to explore weather
         </div>
       </div>
 
@@ -79,12 +98,14 @@ export default function App() {
       {/* ── Interaction hints ─────────────────────────────── */}
       <Hint />
 
-      {/* ── Weather info card ─────────────────────────────── */}
-      <WeatherCard
-        selected={selected}
-        unit={unit}
-        onSelect={setSelected}
-      />
+      {/* ── Weather info window (popup) ────────────────────── */}
+      {infoCity && (
+        <InfoWindow
+          city={infoCity}
+          unit={unit}
+          onClose={() => setInfoCity(null)}
+        />
+      )}
     </div>
   );
 }

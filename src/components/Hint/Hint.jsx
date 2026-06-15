@@ -1,13 +1,13 @@
 /**
  * Hint – subtle interaction hints shown near the bottom of the globe.
  */
-const HINTS = ["Drag to rotate", "Scroll to zoom", "Click pin or city"];
+const HINTS = ["Drag to rotate", "Scroll to zoom", "Search to explore"];
 
 export default function Hint() {
   return (
     <div style={{
       position: "absolute",
-      bottom: 110,
+      bottom: 24,
       left: "50%",
       transform: "translateX(-50%)",
       display: "flex",
