@@ -12,24 +12,84 @@ const ATM_VERT = `
   }
 `;
 
-// Outer halo – rendered on BackSide so it wraps the globe edge
+// Outer halo – pale, realistic atmospheric scattering
 const OUTER_FRAG = `
   varying vec3 vNormal;
   void main() {
-    float i = pow(0.55 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 3.0);
+    float i = pow(0.6 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 4.0);
     i = clamp(i, 0.0, 1.0);
-    gl_FragColor = vec4(0.18, 0.52, 1.0, i * 0.9);
+    gl_FragColor = vec4(0.4, 0.6, 1.0, i * 0.5);
   }
 `;
 
-// Inner rim – FrontSide, brightens the limb
+// Inner rim – subtle glow on the limb
 const INNER_FRAG = `
   varying vec3 vNormal;
   varying vec3 vViewPos;
   void main() {
-    float rim = 1.0 - dot(normalize(vNormal), normalize(-vViewPos));
-    rim = pow(rim, 4.0);
-    gl_FragColor = vec4(0.25, 0.60, 1.0, rim * 0.35);
+    float rim = 1.0 - max(dot(normalize(vNormal), normalize(-vViewPos)), 0.0);
+    rim = smoothstep(0.6, 1.0, rim);
+    gl_FragColor = vec4(0.5, 0.7, 1.0, rim * 0.3);
+  }
+`;
+
+/* ─── Thermal Shaders ────────────────────────────────────────────────────── */
+const THERMAL_VERT = `
+  varying vec3 vNormal;
+  varying vec2 vUv;
+  void main() {
+    vNormal = normalize(normalMatrix * normal);
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const THERMAL_FRAG = `
+  uniform sampler2D tEarth;
+  varying vec3 vNormal;
+  varying vec2 vUv;
+  
+  vec3 getThermalColor(float t) {
+    vec3 cold = vec3(0.05, 0.05, 0.4);  // Deep blue
+    vec3 cool = vec3(0.0, 0.7, 0.8);    // Teal/Cyan
+    vec3 mid  = vec3(0.9, 0.8, 0.1);    // Yellow
+    vec3 hot  = vec3(0.8, 0.1, 0.0);    // Red
+    
+    if (t < 0.33) {
+      return mix(cold, cool, t / 0.33);
+    } else if (t < 0.66) {
+      return mix(cool, mid, (t - 0.33) / 0.33);
+    } else {
+      return mix(mid, hot, (t - 0.66) / 0.34);
+    }
+  }
+
+  void main() {
+    // Equator is hot, poles are cold
+    float lat = abs(vUv.y - 0.5) * 2.0;
+    float temp = 1.0 - lat;
+    
+    // Simple directional lighting for shape
+    vec3 lightDir = normalize(vec3(1.0, 0.8, 0.5));
+    float diff = max(dot(vNormal, lightDir), 0.0);
+    vec3 ambient = vec3(0.3);
+    
+    vec3 baseColor = getThermalColor(temp);
+    
+    // Sample the real earth texture to get terrain details
+    vec4 texColor = texture2D(tEarth, vUv);
+    
+    // Calculate luminance (brightness) of the texture
+    float lum = dot(texColor.rgb, vec3(0.299, 0.587, 0.114));
+    
+    // Enhance contrast of luminance to make landmasses pop more
+    lum = smoothstep(0.1, 0.8, lum);
+    
+    // Blend the thermal color with the terrain map
+    // We mix some of the thermal base color with a multiplied version for terrain shading
+    vec3 finalColor = mix(baseColor, baseColor * (lum * 1.5 + 0.2), 0.75);
+    
+    gl_FragColor = vec4(finalColor * (diff * 0.7 + ambient), 1.0);
   }
 `;
 
@@ -73,7 +133,7 @@ function createCloudTexture() {
 }
 
 /* ─── Component ──────────────────────────────────────────────────────────── */
-export default function Globe({ stateRef, onCityClick }) {
+export default function Globe({ stateRef, viewMode, onCityClick }) {
   const mountRef = useRef(null);
 
   useEffect(() => {
@@ -141,8 +201,8 @@ export default function Globe({ stateRef, onCityClick }) {
     const normalTex   = loader.load("/textures/earth_normal.jpg");
     const specularTex = loader.load("/textures/earth_specular.jpg");
 
-    // Earth sphere with real NASA maps
-    const earthMat = new THREE.MeshPhongMaterial({
+    // Earth sphere materials
+    const realisticMat = new THREE.MeshPhongMaterial({
       map:        earthTex,
       normalMap:  normalTex,
       normalScale: new THREE.Vector2(3, 3),
@@ -150,26 +210,41 @@ export default function Globe({ stateRef, onCityClick }) {
       specular:   new THREE.Color(0x4488aa),
       shininess:  35,
     });
+
+    const thermalMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tEarth: { value: earthTex }
+      },
+      vertexShader: THERMAL_VERT,
+      fragmentShader: THERMAL_FRAG,
+    });
+
     const earthMesh = new THREE.Mesh(
       new THREE.SphereGeometry(1, 64, 64),
-      earthMat
+      realisticMat
     );
     earthMesh.receiveShadow = true;
     globeGroup.add(earthMesh);
+    
+    // Store references to update later
+    stateRef.current.earthMesh = earthMesh;
+    stateRef.current.materials = { realistic: realisticMat, thermal: thermalMat };
 
     /* ── Cloud layer ──────────────────────────────────────── */
     const cloudTex  = createCloudTexture();
+    const cloudMat = new THREE.MeshPhongMaterial({
+      map:        cloudTex,
+      transparent: true,
+      opacity:    0.38,
+      depthWrite: false,
+      blending:   THREE.NormalBlending,
+    });
     const cloudMesh = new THREE.Mesh(
       new THREE.SphereGeometry(1.012, 64, 64),
-      new THREE.MeshPhongMaterial({
-        map:        cloudTex,
-        transparent: true,
-        opacity:    0.38,
-        depthWrite: false,
-        blending:   THREE.NormalBlending,
-      })
+      cloudMat
     );
     globeGroup.add(cloudMesh);
+    stateRef.current.cloudMat = cloudMat;
 
     /* ── Atmosphere – outer halo (BackSide) ───────────────── */
     const outerAtm = new THREE.Mesh(
@@ -302,6 +377,19 @@ export default function Globe({ stateRef, onCityClick }) {
       if (el.contains(renderer.domElement)) el.removeChild(renderer.domElement);
     };
   }, []);
+
+  /* ── Mode switching effect ────────────────────────────── */
+  useEffect(() => {
+    if (stateRef.current.earthMesh && stateRef.current.materials) {
+      if (viewMode === "thermal") {
+        stateRef.current.earthMesh.material = stateRef.current.materials.thermal;
+        if (stateRef.current.cloudMat) stateRef.current.cloudMat.opacity = 0.05; // Dim clouds
+      } else {
+        stateRef.current.earthMesh.material = stateRef.current.materials.realistic;
+        if (stateRef.current.cloudMat) stateRef.current.cloudMat.opacity = 0.38;
+      }
+    }
+  }, [viewMode, stateRef]);
 
   return (
     <div

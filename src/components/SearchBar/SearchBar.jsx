@@ -108,8 +108,8 @@ export default function SearchBar({ onSelectCity }) {
   }, [query]);
 
   const handleSelect = (city) => {
-    // If it's a remote result without weather data, fetch it
-    if (!city.isLocal && city.temp === null) {
+    // If it's missing hourly/daily weather data, fetch it
+    if (!city.hourly || !city.daily || city.hourly.length === 0) {
       fetchWeather(city).then((enriched) => {
         onSelectCity(enriched);
       });
@@ -274,10 +274,36 @@ export default function SearchBar({ onSelectCity }) {
 async function fetchWeather(city) {
   try {
     const res = await fetch(
-      `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code`
+      `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto`
     );
     const data = await res.json();
     const c = data.current;
+    
+    // Parse hourly data for the next 24 hours
+    const nowIdx = data.hourly.time.findIndex(t => new Date(t) >= new Date());
+    const startIdx = nowIdx > -1 ? nowIdx : 0;
+    const hourly = [];
+    for (let i = 0; i < 24; i++) {
+      const idx = startIdx + i;
+      if (idx < data.hourly.time.length) {
+        hourly.push({
+          time: data.hourly.time[idx],
+          temp: Math.round(data.hourly.temperature_2m[idx]),
+          code: data.hourly.weather_code[idx],
+          precip: data.hourly.precipitation_probability[idx],
+          icon: weatherCodeToIcon(data.hourly.weather_code[idx])
+        });
+      }
+    }
+
+    // Parse daily data
+    const daily = data.daily.time.map((t, idx) => ({
+      time: t,
+      maxTemp: Math.round(data.daily.temperature_2m_max[idx]),
+      minTemp: Math.round(data.daily.temperature_2m_min[idx]),
+      code: data.daily.weather_code[idx],
+      icon: weatherCodeToIcon(data.daily.weather_code[idx])
+    }));
 
     return {
       ...city,
@@ -287,6 +313,8 @@ async function fetchWeather(city) {
       wind: Math.round(c.wind_speed_10m),
       condition: weatherCodeToText(c.weather_code),
       icon: weatherCodeToIcon(c.weather_code),
+      hourly,
+      daily,
     };
   } catch {
     return {
@@ -297,6 +325,8 @@ async function fetchWeather(city) {
       wind: 10,
       condition: "Data unavailable",
       icon: "❓",
+      hourly: [],
+      daily: [],
     };
   }
 }

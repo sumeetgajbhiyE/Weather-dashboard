@@ -7,8 +7,10 @@ import { tempColor } from "../../utils/geoUtils";
  *   setUnit     – setter
  *   autoRotate  – boolean
  *   setAutoRotate – setter
+ *   viewMode    - "realistic" | "thermal"
+ *   setViewMode - setter
  */
-export default function Controls({ unit, setUnit, autoRotate, setAutoRotate }) {
+export default function Controls({ unit, setUnit, autoRotate, setAutoRotate, viewMode, setViewMode }) {
   const btnBase = {
     fontSize: 11,
     padding: "4px 10px",
@@ -32,6 +34,25 @@ export default function Controls({ unit, setUnit, autoRotate, setAutoRotate }) {
           °{u}
         </button>
       ))}
+
+      {/* View Mode Toggle */}
+      <div style={{ width: 1, background: "rgba(255,255,255,0.15)", margin: "0 2px" }} />
+      {["realistic", "thermal"].map(mode => (
+        <button
+          key={mode}
+          onClick={() => setViewMode(mode)}
+          style={{
+            ...btnBase,
+            background: viewMode === mode ? "rgba(255,255,255,0.15)" : "transparent",
+            color:      viewMode === mode ? "#fff"                   : "rgba(255,255,255,0.45)",
+            textTransform: "capitalize",
+          }}
+        >
+          {mode}
+        </button>
+      ))}
+
+      <div style={{ width: 1, background: "rgba(255,255,255,0.15)", margin: "0 2px" }} />
 
       <button
         onClick={() => setAutoRotate(v => !v)}

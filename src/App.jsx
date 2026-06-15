@@ -3,7 +3,7 @@ import { cityToCameraAngles } from "./utils/geoUtils";
 import Globe      from "./components/Globe/Globe";
 import Controls   from "./components/Controls/Controls";
 import SearchBar  from "./components/SearchBar/SearchBar";
-import InfoWindow from "./components/InfoWindow/InfoWindow";
+import WeatherDashboard from "./components/WeatherDashboard/WeatherDashboard";
 import Legend     from "./components/Legend/Legend";
 import Hint       from "./components/Hint/Hint";
 
@@ -29,6 +29,7 @@ export default function App() {
   const [unit,        setUnit]        = useState("C");
   const [autoRotate,  setAutoRotate]  = useState(true);
   const [infoCity,    setInfoCity]    = useState(null);
+  const [viewMode,    setViewMode]    = useState("realistic");
 
   /** Keep stateRef.autoRotate in sync with React state. */
   useEffect(() => {
@@ -68,6 +69,7 @@ export default function App() {
       {/* ── Three.js canvas ───────────────────────────────── */}
       <Globe
         stateRef={stateRef}
+        viewMode={viewMode}
         onCityClick={() => {}}
       />
 
@@ -84,12 +86,14 @@ export default function App() {
         </div>
       </div>
 
-      {/* ── Unit + rotate toggles ──────────────────────────── */}
+      {/* ── Unit + rotate + view toggles ──────────────────────────── */}
       <Controls
         unit={unit}
         setUnit={setUnit}
         autoRotate={autoRotate}
         setAutoRotate={handleAutoRotateChange}
+        viewMode={viewMode}
+        setViewMode={setViewMode}
       />
 
       {/* ── Temperature legend ────────────────────────────── */}
@@ -98,9 +102,9 @@ export default function App() {
       {/* ── Interaction hints ─────────────────────────────── */}
       <Hint />
 
-      {/* ── Weather info window (popup) ────────────────────── */}
+      {/* ── Weather Dashboard (bottom panel) ────────────────────── */}
       {infoCity && (
-        <InfoWindow
+        <WeatherDashboard
           city={infoCity}
           unit={unit}
           onClose={() => setInfoCity(null)}
